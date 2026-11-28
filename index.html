@@ -49,6 +49,8 @@ h1,h2,h3{font-family:var(--f-d);font-weight:400;margin:0;line-height:1.2}
 .top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .top h1{font-size:20px}.top h1 span{color:var(--yellow)}
 .loc{font:800 14px var(--f-b);background:var(--cyan);color:#082a27;padding:3px 12px;border-radius:999px;margin-left:8px;vertical-align:middle}
+.mbtn{appearance:none;cursor:pointer;border:0;background:#2c2660;color:#cfcaf5;font:800 13px var(--f-b);padding:6px 12px;border-radius:8px;min-height:36px}
+.mbtn[aria-pressed=false]{color:#8a85c0;text-decoration:line-through}
 .clock{font:800 15px var(--f-b);background:#2c2660;padding:4px 10px;border-radius:8px;font-variant-numeric:tabular-nums}
 .tags{display:flex;gap:3px;flex-wrap:wrap}
 .tag{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;font:800 11px var(--f-b);background:#2c2660;color:#8a85c0}
@@ -131,6 +133,9 @@ h1,h2,h3{font-family:var(--f-d);font-weight:400;margin:0;line-height:1.2}
 .end{max-width:720px;margin:20px auto;background:var(--panel);color:var(--text);border-radius:18px;padding:22px}
 .end h1{font-size:clamp(30px,6vw,46px);color:var(--pink-d)}
 .end .big{font:400 36px var(--f-d)}
+.certbox{background:#fff;border-radius:14px;padding:14px;margin-top:14px}
+.certbox input{font:600 16px var(--f-b);padding:10px 12px;border-radius:8px;border:2px solid var(--line);min-height:44px;flex:1 1 200px;color:var(--text);background:#fff}
+.cert{display:block;width:100%;height:auto;margin-top:12px;border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.2)}
 .grade{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
 .grade div{background:#fff;border-radius:12px;padding:10px;text-align:center}
 .grade small{display:block;color:var(--mute);font-weight:800}
@@ -166,7 +171,7 @@ h1,h2,h3{font-family:var(--f-d);font-weight:400;margin:0;line-height:1.2}
 <section class="game" id="game" hidden>
   <div class="top">
     <h1>패러볼라 랜드 <span>설계도 도난 사건</span><span class="loc" id="loc"></span></h1>
-    <div class="row" style="gap:10px"><div class="tags" id="tags" aria-label="쪽지 진행 상황"></div><span class="clock" id="clock">00:00</span></div>
+    <div class="row" style="gap:10px"><div class="tags" id="tags" aria-label="쪽지 진행 상황"></div><button class="mbtn" id="mbtn" aria-pressed="true">음악 끄기</button><span class="clock" id="clock">00:00</span></div>
   </div>
   <div class="layout">
     <div>
@@ -268,7 +273,7 @@ var P=[
 
 /* ---------- state ---------- */
 var KEY='parabola-land-v2';
-function fresh(){return {found:[],solved:[],hints:{},wrong:0,elapsed:0,room:0,seen:[],started:false,done:false,px:480,py:520};}
+function fresh(){return {name:'',endAt:0,found:[],solved:[],hints:{},wrong:0,elapsed:0,room:0,seen:[],started:false,done:false,px:480,py:520};}
 function load(){try{var t=localStorage.getItem(KEY);return t?JSON.parse(t):null;}catch(e){return null;}}
 var S=load()||fresh();
 function save(){try{S.px=PL.x;S.py=PL.y;localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
@@ -509,6 +514,34 @@ function goRoom(r,dir){S.room=r;buildGrid();var rm=ROOMS[r];
 
 /* ---------- audio / timer ---------- */
 var AC=null;
+
+/* ---------- music: 회전목마 왈츠 (Web Audio로 직접 연주) ---------- */
+var MUSIC={on:true,gain:null,timer:null,next:0,step:0,duck:1};
+try{var mp=localStorage.getItem('parabola-music');if(mp==='off')MUSIC.on=false;}catch(e){}
+function nf(n){var m={C:0,D:2,E:4,F:5,G:7,A:9,B:11}[n[0]],i=1;if(n[1]==='#'){m++;i++;}var o=+n.slice(i);return 440*Math.pow(2,(m+(o+1)*12-69)/12);}
+var CH=['Am','Am','Dm','E','Am','F','E','E','Am','Am','Dm','Dm','F','E','Am','E'];
+var CHN={Am:['A2','C4','E4'],Dm:['D3','F4','A4'],E:['E2','G#3','B3'],F:['F2','A3','C4']};
+var MEL=[['E5',2,'A4',1],['C5',1,'B4',1,'A4',1],['F5',2,'D5',1],['B4',1,'G#4',1,'E4',1],['A4',1,'C5',1,'E5',1],['F5',2,'E5',1],['D5',1,'C5',1,'B4',1],['G#4',3],
+ ['E5',1,'E5',1,'A5',1],['G5',1,'F5',1,'E5',1],['D5',1,'F5',1,'A5',1],['G5',2,'F5',1],['E5',1,'D5',1,'C5',1],['B4',1,'D5',1,'G#4',1],['A4',2,'E4',1],['B4',1,'G#4',1,'E4',1]];
+/* 장소마다 빠르기와 음색을 바꾼다 */
+var MOOD=[{bpm:132,w:'triangle',oct:1,bw:'sine',v:1},{bpm:144,w:'sine',oct:2,bw:'triangle',v:1},{bpm:164,w:'square',oct:1,bw:'square',v:.55},{bpm:120,w:'triangle',oct:1,bw:'sine',v:1},{bpm:96,w:'sine',oct:.5,bw:'triangle',v:.9}];
+function tone(f,t,d,w,v){var o=AC.createOscillator(),g=AC.createGain();o.type=w;o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(MUSIC.gain);o.start(t);o.stop(t+d+.05);}
+function schedule(){var md=MOOD[S.room]||MOOD[0],beat=60/md.bpm;
+ while(MUSIC.next<AC.currentTime+.25){var bar=Math.floor(MUSIC.step/3)%16,b=MUSIC.step%3,t=MUSIC.next,ch=CHN[CH[bar]];
+  if(b===0)tone(nf(ch[0]),t,beat*1.6,md.bw,.32*md.v);else{tone(nf(ch[1]),t,beat*.5,md.bw,.12*md.v);tone(nf(ch[2]),t,beat*.5,md.bw,.12*md.v);}
+  var m=MEL[bar],pos=0;for(var i=0;i<m.length;i+=2){if(pos===b){var f=nf(m[i])*md.oct;tone(f,t,beat*m[i+1]*.95,md.w,.16*md.v);tone(f*2,t,beat*.4,'sine',.04*md.v);}pos+=m[i+1];}
+  MUSIC.next+=beat;MUSIC.step++;}}
+function musicStart(){if(!MUSIC.on)return;try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();
+ if(!MUSIC.gain){MUSIC.gain=AC.createGain();MUSIC.gain.gain.value=.0001;MUSIC.gain.connect(AC.destination);}
+ MUSIC.gain.gain.setTargetAtTime(.55*MUSIC.duck,AC.currentTime,.3);
+ if(!MUSIC.timer){MUSIC.next=AC.currentTime+.1;MUSIC.timer=setInterval(schedule,60);}}catch(e){}}
+function musicStop(){if(MUSIC.timer){clearInterval(MUSIC.timer);MUSIC.timer=null;}if(MUSIC.gain&&AC)MUSIC.gain.gain.setTargetAtTime(.0001,AC.currentTime,.1);}
+function musicDuck(on){MUSIC.duck=on?.35:1;if(MUSIC.gain&&AC&&MUSIC.timer)MUSIC.gain.gain.setTargetAtTime(.55*MUSIC.duck,AC.currentTime,.25);}
+function musicBtn(){var b=$('mbtn');b.textContent=MUSIC.on?'음악 끄기':'음악 켜기';b.setAttribute('aria-pressed',MUSIC.on);}
+$('mbtn').onclick=function(){MUSIC.on=!MUSIC.on;try{localStorage.setItem('parabola-music',MUSIC.on?'on':'off');}catch(e){}if(MUSIC.on)musicStart();else musicStop();musicBtn();};
+document.addEventListener('visibilitychange',function(){if(!AC)return;if(document.hidden)AC.suspend();else if(!$('game').hidden)AC.resume();});
+function victory(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();var g=AC.createGain();g.gain.value=.5;g.connect(AC.destination);var t=AC.currentTime+.1;
+ [['A4',.18],['C5',.18],['E5',.18],['A5',.5],['G5',.18],['A5',.9]].forEach(function(n){var o=AC.createOscillator(),v=AC.createGain();o.type='triangle';o.frequency.value=nf(n[0]);v.gain.setValueAtTime(.0001,t);v.gain.exponentialRampToValueAtTime(.2,t+.02);v.gain.exponentialRampToValueAtTime(.0001,t+n[1]);o.connect(v);v.connect(g);o.start(t);o.stop(t+n[1]+.05);t+=n[1];});}catch(e){}}
 function beep(ok){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();var t=AC.currentTime;(ok?[523,659,784]:[220,165]).forEach(function(f,i){var o=AC.createOscillator(),g=AC.createGain();o.type=ok?'triangle':'square';o.frequency.value=f;g.gain.setValueAtTime(.0001,t+i*.11);g.gain.exponentialRampToValueAtTime(.12,t+i*.11+.02);g.gain.exponentialRampToValueAtTime(.0001,t+i*.11+.2);o.connect(g);g.connect(AC.destination);o.start(t+i*.11);o.stop(t+i*.11+.22);});}catch(e){}}
 var tick=null,tl=0;
 function fmt(s){s=Math.floor(s);var m=Math.floor(s/60),x=s%60;return (m<10?'0':'')+m+':'+(x<10?'0':'')+x;}
@@ -522,7 +555,7 @@ function twoStep(t,t2,c,f){var arm=false;var b=mkBtn(t,c,function(){if(!arm){arm
 function renderIntro(){var b=$('introBtns');b.innerHTML='';
  if(S.started&&!S.done){b.appendChild(mkBtn('이어서 수사하기','btn big',go));b.appendChild(twoStep('처음부터','한 번 더 누르면 기록이 지워져요','btn ghost',function(){S=fresh();save();renderIntro();}));var p=document.createElement('span');p.style.color='#cfcaf5';p.textContent='해결 '+S.solved.length+'/14 · '+fmt(S.elapsed);b.appendChild(p);}
  else b.appendChild(mkBtn('수사 시작','btn big',function(){S=fresh();S.started=true;save();go();}));}
-function go(){$('intro').hidden=true;$('ending').hidden=true;$('game').hidden=false;
+function go(){$('intro').hidden=true;$('ending').hidden=true;$('game').hidden=false;musicBtn();musicStart();
  PL.x=S.px||ROOMS[S.room].start[0];PL.y=S.py||ROOMS[S.room].start[1];buildGrid();var nf=nearestFree(Math.floor(PL.x/CELL),Math.floor(PL.y/CELL));PL.x=nf[0]*CELL+CELL/2;PL.y=nf[1]*CELL+CELL/2;
  renderHUD();startTimer();window.scrollTo(0,0);
  if(S.seen.indexOf(S.room)<0){S.seen.push(S.room);save();openInfo(room().name,room().intro,true);}}
@@ -540,12 +573,12 @@ function renderNote(){var tabs=[['memos','쪽지'],['clues','단서'],['sus','�
   if(!any)h+='<p class="empty">장치를 열면 단서가 여기에 모인다.</p>';p.innerHTML=h;
  }else if(ntab==='sus'){p.innerHTML=SUS.map(function(s){return '<div class="sus"><div class="av" style="background:'+s.col+'">'+s.name[0]+'</div><div><h3>'+s.name+' <span style="font-weight:600;color:var(--mute);font-size:13px">· '+s.role+'</span></h3><p>'+s.desc+'</p></div></div>';}).join('');}
  else{p.innerHTML='<div class="stat"><span>찾은 쪽지</span><b>'+S.found.length+' / 14</b></div><div class="stat"><span>연 장치</span><b>'+S.solved.length+' / 14</b></div><div class="stat"><span>수사 시간</span><b>'+fmt(S.elapsed)+'</b></div><div class="stat"><span>장치 오답</span><b>'+S.wrong+'회</b></div><div class="stat"><span>힌트 사용</span><b>'+hintCount()+'회</b></div>';
-  var rb=twoStep('기록 지우고 처음부터','정말 지울까요? 한 번 더 누르기','btn ghost',function(){stopTimer();S=fresh();save();$('game').hidden=true;$('intro').hidden=false;renderIntro();});rb.style.color='var(--bad)';rb.style.marginTop='12px';p.appendChild(rb);}
+  var rb=twoStep('기록 지우고 처음부터','정말 지울까요? 한 번 더 누르기','btn ghost',function(){stopTimer();musicStop();S=fresh();save();$('game').hidden=true;$('intro').hidden=false;renderIntro();});rb.style.color='var(--bad)';rb.style.marginTop='12px';p.appendChild(rb);}
 }
 
 /* ---------- modals ---------- */
-function showModal(h,small){var c=$('card');c.className='card'+(small?' small':'');c.innerHTML='<button class="x" aria-label="닫기" id="mx">×</button>'+h;$('modal').hidden=false;$('modal').scrollTop=0;$('mx').onclick=closeM;KEYS={};openedAt=Date.now();}
-function closeM(){$('modal').hidden=true;cur=null;}
+function showModal(h,small){var c=$('card');c.className='card'+(small?' small':'');c.innerHTML='<button class="x" aria-label="닫기" id="mx">×</button>'+h;$('modal').hidden=false;$('modal').scrollTop=0;$('mx').onclick=closeM;KEYS={};openedAt=Date.now();musicDuck(!!(cur||$('dev')));}
+function closeM(){$('modal').hidden=true;cur=null;musicDuck(false);}
 var openedAt=0;
 $('modal').addEventListener('click',function(e){if(e.target.id==='modal'&&Date.now()-openedAt>500)closeM();});
 function openInfo(name,text,isIntro){showModal('<h2>'+name+'</h2><p class="say">'+text+'</p><div class="row"><button class="btn" id="ok">'+(isIntro?'수사 시작':'확인')+'</button></div>',true);$('ok').onclick=closeM;$('ok').focus();}
@@ -600,10 +633,45 @@ function toast(t,bad){var e=$('toast');e.textContent=t;e.style.background=bad?'#
 $('accuseBtn').onclick=function(){openAccuse();};
 function openAccuse(){var h='<h2>범인 지목</h2><p class="obj">설계도를 훔친 사람은 누구인가? 수첩의 단서를 근거로 골라라. 틀리면 기록된다.</p><div class="acc">'+SUS.map(function(s){return '<button data-id="'+s.id+'"><div class="av" style="background:'+s.col+'">'+s.name[0]+'</div><b>'+s.name+'</b><br><span style="font-size:13px;color:var(--mute)">'+s.role+'</span></button>';}).join('')+'</div><div class="msg" id="msg"></div>';
  showModal(h);$('card').querySelectorAll('.acc button').forEach(function(b){b.onclick=function(){var id=b.getAttribute('data-id');if(id===CULPRIT){beep(true);closeM();finish();}else{beep(false);S.wrong++;save();renderNote();var m=$('msg');m.className='msg bad';m.textContent='헛짚었다! '+WRONG_ACC[id];}};});}
-function finish(){stopTimer();S.done=true;save();$('game').hidden=true;var e=$('ending');e.hidden=false;
- var r=S.wrong+hintCount(),title=r===0?'전설의 명탐정':r<=4?'수석 탐정':r<=10?'정식 탐정':'견습 탐정';
- e.innerHTML='<div class="end"><p class="sub" style="color:var(--pink-d)">CASE CLOSED</p><h1>범인은 서민아!</h1><p>매표소 매니저 서민아는 경쟁 놀이공원 ‘스카이폴 월드’에 설계도를 넘기려 했다. 21:40 자신의 카드(T-02)로 관제탑 예비 열쇠를 빌리고, 22:05 같은 카드로 CCTV를 끈 뒤 설계도를 훔쳤다. 22:12 사진 부스에 찍힌 주황 조끼, 계단의 240 mm 발자국, 금고 문틈의 주황 실밥이 모두 그를 가리켰다. 다른 세 사람에게는 모두 알리바이가 있었다.</p><p>설계도 원본은 매표소 금고에서 무사히 되찾았다. 내일 밤, 패러볼라 랜드의 하늘에는 계산대로 포물선이 그려질 것이다.</p><div class="grade"><div><small>수사 시간</small><span class="big">'+fmt(S.elapsed)+'</span></div><div><small>오답</small><span class="big">'+S.wrong+'</span></div><div><small>힌트</small><span class="big">'+hintCount()+'</span></div></div><p style="font-size:18px">칭호: <b style="color:var(--pink-d)">'+title+'</b></p><div class="row"><button class="btn" id="again">다시 하기</button></div></div>';
+function rankOf(){var r=S.wrong+hintCount();return r===0?{t:'명탐정',c:'#c99a3a',d:'#a8781e',m:'금'}:r<=4?{t:'우수 탐정',c:'#8a93a6',d:'#556075',m:'은'}:r<=10?{t:'정식 탐정',c:'#b0703a',d:'#8f5524',m:'동'}:{t:'견습 탐정',c:'#3fa58a',d:'#23806a',m:'견습'};}
+function finish(){musicStop();victory();stopTimer();S.done=true;if(!S.endAt)S.endAt=Date.now();save();$('game').hidden=true;var e=$('ending');e.hidden=false;var rk=rankOf();
+ e.innerHTML='<div class="end"><p class="sub" style="color:var(--pink-d)">CASE CLOSED</p><h1>범인은 서민아!</h1><p>매표소 매니저 서민아는 경쟁 놀이공원 ‘스카이폴 월드’에 설계도를 넘기려 했다. 21:40 자신의 카드(T-02)로 관제탑 예비 열쇠를 빌리고, 22:05 같은 카드로 CCTV를 끈 뒤 설계도를 훔쳤다. 22:12 사진 부스에 찍힌 주황 조끼, 계단의 240 mm 발자국, 금고 문틈의 주황 실밥이 모두 그를 가리켰다. 다른 세 사람에게는 모두 알리바이가 있었다.</p><p>설계도 원본은 매표소 금고에서 무사히 되찾았다. 내일 밤, 패러볼라 랜드의 하늘에는 계산대로 포물선이 그려질 것이다.</p>'+
+ '<div class="grade"><div><small>수사 시간</small><span class="big">'+fmt(S.elapsed)+'</span></div><div><small>오답</small><span class="big">'+S.wrong+'</span></div><div><small>힌트</small><span class="big">'+hintCount()+'</span></div></div>'+
+ '<p style="font-size:18px">칭호: <b style="color:var(--pink-d)">'+rk.t+'</b> <span style="color:var(--mute);font-size:14px">(오답+힌트 0회 명탐정 · 4회 이하 우수 · 10회 이하 정식 · 그 이상 견습)</span></p>'+
+ '<div class="certbox"><h2 style="color:var(--pink-d);font-size:22px">탐정 임명장 받기</h2><form class="row" id="cf" style="margin-top:8px"><label for="cname" style="font-weight:800">이름</label><input id="cname" maxlength="16" placeholder="예: 3학년 2반 김민준" autocomplete="off"><button class="btn">임명장 만들기</button></form><div id="certOut"></div></div>'+
+ '<div class="row" style="margin-top:16px"><button class="btn ghost" id="again" style="color:var(--text)">처음부터 다시 하기</button></div></div>';
+ var inp=$('cname');inp.value=S.name||'';
+ $('cf').onsubmit=function(ev){ev.preventDefault();var v=inp.value.trim();if(!v){inp.focus();inp.placeholder='이름을 적어 주세요';return;}S.name=v;save();makeCert();};
+ if(S.name)makeCert();
  $('again').onclick=function(){S=fresh();save();e.hidden=true;$('intro').hidden=false;renderIntro();window.scrollTo(0,0);};window.scrollTo(0,0);}
+function makeCert(){
+ var draw=function(){var c=document.createElement('canvas');c.width=1400;c.height=990;var x=c.getContext('2d'),rk=rankOf();
+  function T(t,px,py,sz,col,fam,al){x.font=sz+'px '+(fam||'"Gothic A1",sans-serif');x.fillStyle=col;x.textAlign=al||'center';x.textBaseline='middle';x.fillText(t,px,py);}
+  x.fillStyle='#fbf6e8';x.fillRect(0,0,1400,990);
+  x.strokeStyle='#2c2660';x.lineWidth=18;x.strokeRect(30,30,1340,930);x.strokeStyle=rk.c;x.lineWidth=4;x.strokeRect(58,58,1284,874);
+  x.strokeStyle='rgba(255,79,139,.35)';x.lineWidth=3;x.setLineDash([4,10]);[[200,420],[1200,420]].forEach(function(p,k){x.beginPath();x.moveTo(p[0]-140,940);x.quadraticCurveTo(p[0],k?-40:-40,p[0]+140,940);x.stroke();});x.setLineDash([]);
+  [[120,120],[1280,120],[120,870],[1280,870]].forEach(function(p){x.fillStyle=rk.c;x.beginPath();for(var i=0;i<10;i++){var a=i*Math.PI/5-Math.PI/2,r=i%2?8:20;x.lineTo(p[0]+Math.cos(a)*r,p[1]+Math.sin(a)*r);}x.closePath();x.fill();});
+  T('PARABOLA LAND · CASE FILE No. 0315',700,140,22,'#6f6655','"Gothic A1",sans-serif');
+  T('탐정 임명장',700,225,92,'#2c2660','"Black Han Sans",sans-serif');
+  T('칭호  '+rk.t,700,322,44,rk.d,'"Black Han Sans",sans-serif');
+  T(S.name,700,420,58,'#2b2622','"Gothic A1",sans-serif');x.fillStyle='#cdbf9c';x.fillRect(420,462,560,3);
+  var lines=['위 탐정은 패러볼라 랜드 설계도 도난 사건에서','공원 곳곳에 숨은 이차함수 쪽지 14장을 모두 풀고','증거를 근거로 범인을 정확히 지목하였기에','그 추리력을 인정하여 이 임명장을 드립니다.'];
+  lines.forEach(function(l,i){T(l,700,530+i*48,30,'#2b2622','"Gothic A1",sans-serif');});
+  var d=new Date(S.endAt||Date.now());var ds=d.getFullYear()+'년 '+(d.getMonth()+1)+'월 '+d.getDate()+'일';
+  T('수사 시간 '+fmt(S.elapsed)+'   ·   오답 '+S.wrong+'회   ·   힌트 '+hintCount()+'회',700,750,26,'#6f6655','"Gothic A1",sans-serif');
+  T(ds,700,820,28,'#2b2622','"Gothic A1",sans-serif');
+  T('패러볼라 랜드 수사본부장',640,885,30,'#2b2622','"Black Han Sans",sans-serif');
+  x.save();x.translate(900,872);x.rotate(-.12);x.strokeStyle='#d6334a';x.lineWidth=5;x.beginPath();x.arc(0,0,50,0,Math.PI*2);x.stroke();x.beginPath();x.arc(0,0,40,0,Math.PI*2);x.stroke();T('수사',0,-12,22,'#d6334a','"Black Han Sans",sans-serif');T('본부',0,16,22,'#d6334a','"Black Han Sans",sans-serif');x.restore();
+  x.save();x.translate(1150,300);x.fillStyle=rk.c;x.beginPath();for(var i=0;i<24;i++){var a=i*Math.PI/12,r=i%2?62:72;x.lineTo(Math.cos(a)*r,Math.sin(a)*r);}x.closePath();x.fill();x.fillStyle='#fff8dc';x.beginPath();x.arc(0,0,50,0,Math.PI*2);x.fill();T(rk.m,0,-4,rk.m.length>1?30:44,rk.c,'"Black Han Sans",sans-serif');x.fillStyle='#d6334a';x.fillRect(-30,64,22,70);x.fillRect(8,64,22,70);x.restore();
+  var url='';try{url=c.toDataURL('image/png');}catch(e){}
+  var fn='탐정임명장_'+S.name.replace(/[^\w가-힣]/g,'')+'.png';
+  var out=$('certOut');out.innerHTML='';var img=document.createElement('img');img.src=url;img.alt=S.name+' 탐정 임명장';img.className='cert';out.appendChild(img);
+  var row=document.createElement('div');row.className='row';row.style.marginTop='10px';
+  var a=document.createElement('a');a.className='btn yel';a.href=url;a.download=fn;a.textContent='이미지로 저장';a.style.textDecoration='none';row.appendChild(a);
+  var pb=mkBtn('인쇄하기','btn',function(){try{var w=window.open('','_blank');if(!w)throw 0;w.document.write('<title>탐정 임명장</title><img src="'+url+'" style="width:100%">');w.document.close();w.focus();w.print();}catch(e){toast('여기서는 인쇄할 수 없어요. 이미지를 저장해서 인쇄하세요.',true);}});row.appendChild(pb);
+  out.appendChild(row);var tip=document.createElement('p');tip.style.cssText='font-size:13px;color:var(--mute);margin:8px 0 0';tip.textContent='태블릿에서는 임명장 그림을 길게 눌러 사진에 저장할 수 있어요.';out.appendChild(tip);};
+ if(document.fonts&&document.fonts.load){Promise.all([document.fonts.load('40px "Black Han Sans"'),document.fonts.load('30px "Gothic A1"')]).then(draw,draw);}else draw();
+}
 
 renderIntro();
 requestAnimationFrame(frame);
